@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 https://github.com/zhlynn/zsign.git /tmp/zsign \
-    && g++ $(find /tmp/zsign/src -name "*.cpp") \
+    && g++ $(find /tmp/zsign/src -name "*.cpp") $(find /tmp/zsign/src -name "*.c") \
        -I/tmp/zsign/src \
        -I/tmp/zsign/src/common \
        -lcrypto -lz -O3 -std=c++11 \
