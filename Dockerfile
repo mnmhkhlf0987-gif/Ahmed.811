@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     ca-certificates \
     && git clone --depth 1 https://github.com/zhlynn/zsign.git /tmp/zsign \
-    && g++ /tmp/zsign/src/*.cpp /tmp/zsign/src/common/*.cpp -lcrypto -lz -O3 -std=c++11 -o /usr/local/bin/zsign \
+    && g++ /tmp/zsign/src/*.cpp /tmp/zsign/src/common/*.cpp -I/tmp/zsign/src -I/tmp/zsign/src/common -lcrypto -lz -O3 -std=c++11 -o /usr/local/bin/zsign \
     && rm -rf /tmp/zsign \
     && apt-get purge -y git build-essential \
     && apt-get autoremove -y \
