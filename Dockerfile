@@ -1,4 +1,4 @@
-FROM node:20-bookworm
+FROM node:20-bookworm-slim
 
 WORKDIR /app
 
@@ -7,22 +7,18 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     build-essential \
-    cmake \
     libssl-dev \
     zlib1g-dev \
-    libminizip-dev \
     ca-certificates \
-    && git clone --depth 1 https://github.com/zhlynn/zsign.git /tmp/zsign \
-    && cd /tmp/zsign \
-    && mkdir -p build && cd build \
-    && cmake .. \
-    && make -j$(nproc) \
-    && cp bin/zsign /usr/local/bin/zsign || cp zsign /usr/local/bin/zsign \
-    && cd /app \
-    && rm -rf /tmp/zsign \
-    && apt-get purge -y git build-essential cmake \
-    && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth 1 https://github.com/zhlynn/zsign.git /tmp/zsign \
+    && g++ $(find /tmp/zsign/src -name "*.cpp") \
+       -I/tmp/zsign/src \
+       -I/tmp/zsign/src/common \
+       -lcrypto -lz -O3 -std=c++11 \
+       -o /usr/local/bin/zsign \
+    && rm -rf /tmp/zsign
 
 COPY package*.json ./
 RUN npm install --omit=dev
