@@ -1,0 +1,108 @@
+name: Sign IPA & Publish to GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: 'رابط تحميل مباشر لملف IPA غير الموقّع (HTTPS)'
+        required: true
+      app_name:
+        description: 'اسم التطبيق الظاهر على الآيفون'
+        required: true
+      bundle_id:
+        description: 'Bundle Identifier (مثل com.aldhil.app)'
+        required: true
+      bundle_version:
+        description: 'رقم الإصدار (مثل 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  sign-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build zsign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ libssl-dev zlib1g-dev
+          git clone --depth 1 https://github.com/zhlynn/zsign.git /tmp/zsign
+          g++ /tmp/zsign/src/*.cpp /tmp/zsign/src/common/*.cpp -lcrypto -lz -O3 -std=c++11 -o /usr/local/bin/zsign
+
+      - name: Download unsigned IPA & decode certificates from Secrets
+        env:
+          CERT_P12_BASE64: ${{ secrets.CERT_P12_BASE64 }}
+          PROV_PROFILE_BASE64: ${{ secrets.PROV_PROFILE_BASE64 }}
+        run: |
+          curl -L "${{ github.event.inputs.ipa_url }}" -o unsigned.ipa
+          echo "$CERT_P12_BASE64" | base64 -d > cert.p12
+          echo "$PROV_PROFILE_BASE64" | base64 -d > profile.mobileprovision
+
+      - name: Sign IPA with zsign
+        env:
+          CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
+        run: |
+          mkdir -p signed_out
+          zsign -k cert.p12 -p "$CERT_PASSWORD" -m profile.mobileprovision -n "${{ github.event.inputs.app_name }}" -b "${{ github.event.inputs.bundle_id }}" -o signed_out/signed.ipa -z 9 unsigned.ipa
+          rm -f cert.p12 profile.mobileprovision unsigned.ipa
+
+      - name: Upload signed IPA to GitHub Release
+        id: release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-${{ github.run_number }}
+          name: "${{ github.event.inputs.app_name }} (${{ github.run_number }})"
+          files: signed_out/signed.ipa
+
+      - name: Generate manifest.plist for GitHub Pages
+        run: |
+          mkdir -p docs/manifests
+          OWNER="${{ github.repository_owner }}"
+          REPO="${{ github.event.repository.name }}"
+          IPA_DOWNLOAD_URL="https://github.com/${REPO}/releases/download/app-${{ github.run_number }}/signed.ipa"
+          cat <<EOF > docs/manifests/app-${{ github.run_number }}.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>items</key>
+            <array>
+              <dict>
+                <key>assets</key>
+                <array>
+                  <dict>
+                    <key>kind</key>
+                    <string>software-package</string>
+                    <key>url</key>
+                    <string>${IPA_DOWNLOAD_URL}</string>
+                  </dict>
+                </array>
+                <key>metadata</key>
+                <dict>
+                  <key>bundle-identifier</key>
+                  <string>${{ github.event.inputs.bundle_id }}</string>
+                  <key>bundle-version</key>
+                  <string>${{ github.event.inputs.bundle_version }}</string>
+                  <key>kind</key>
+                  <string>software</string>
+                  <key>title</key>
+                  <string>${{ github.event.inputs.app_name }}</string>
+                </dict>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Commit manifest.plist to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/manifests/
+          git commit -m "Add manifest for ${{ github.event.inputs.app_name }}" || exit 0
+          git push

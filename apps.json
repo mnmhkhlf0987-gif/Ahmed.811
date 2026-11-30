@@ -1,0 +1,8 @@
+[
+  {
+    "name": "متجر الظل - تطبيق تجريبي",
+    "version": "1.0.0",
+    "bundleId": "com.aldhil.sample",
+    "manifestUrl": "https://YOUR_USERNAME.github.io/YOUR_REPO/manifests/sample.plist"
+  }
+]
